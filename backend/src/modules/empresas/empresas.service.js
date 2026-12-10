@@ -96,7 +96,7 @@ export const guardarDesdeCertificado = async (datos) => {
 };
 
 export const listarParaEmision = async () => {
-  const [catalogo, deCerts] = await Promise.all([
+  const [catalogo, deCerts, inactivas] = await Promise.all([
     query(`${SELECT} WHERE activo = 1`),
     query(
       `SELECT empresa, nit_empresa AS nitEmpresa, representante_legal AS representanteLegal,
@@ -106,11 +106,13 @@ export const listarParaEmision = async () => {
         ORDER BY id DESC
         LIMIT 2000`,
     ),
+    query('SELECT nombre AS empresa FROM empresas_empleadoras WHERE activo = 0'),
   ]);
+  const clavesInactivas = new Set(inactivas.map((fila) => claveNombre(fila.empresa)));
   const vistas = new Map();
   for (const fila of deCerts) {
     const clave = claveNombre(fila.empresa);
-    if (clave && !vistas.has(clave)) vistas.set(clave, deFilaCertificado(fila));
+    if (clave && !clavesInactivas.has(clave) && !vistas.has(clave)) vistas.set(clave, deFilaCertificado(fila));
   }
   for (const fila of catalogo) vistas.set(claveNombre(fila.empresa), deFilaCertificado(fila));
   return [...vistas.values()].sort((a, b) => a.empresa.localeCompare(b.empresa, 'es'));

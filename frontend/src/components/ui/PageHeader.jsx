@@ -1,12 +1,12 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router'
 
-export function PageHeader({ title, description, backTo, backLabel = 'Volver', actions }) {
+export function PageHeader({ title, description, backTo, backLabel = 'Volver', backState, actions }) {
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         {backTo && (
-          <Link to={backTo} className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+          <Link to={backTo} state={backState} className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
             <ArrowLeft className="size-4" aria-hidden="true" />
             {backLabel}
           </Link>

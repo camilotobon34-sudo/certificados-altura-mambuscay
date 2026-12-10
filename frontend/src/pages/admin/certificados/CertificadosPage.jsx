@@ -91,11 +91,11 @@ export default function CertificadosPage() {
     <>
       <PageHeader
         title="Certificados"
-        description="Consulte, filtre y gestione los certificados emitidos. El Excel de plantilla sigue igual. El Excel de grupos usa el día de fin de formación (no el de registro) y trae tres hojas: Reentrenamientos, Autorizados y Coordinadores."
+        description="Consulte, filtre y gestione los certificados emitidos. El Excel de plantilla se organiza por fecha de expedición, con reconteo diario y hojas por clasificación. El Excel de grupos usa el día de fin de formación."
         actions={
           <>
-            <Input label="Excel desde" type="date" value={excelDesde} onChange={(e) => setExcelDesde(e.target.value)} />
-            <Input label="Excel hasta" type="date" value={excelHasta} onChange={(e) => setExcelHasta(e.target.value)} />
+            <Input label="Expedición desde" type="date" value={excelDesde} onChange={(e) => setExcelDesde(e.target.value)} />
+            <Input label="Expedición hasta" type="date" value={excelHasta} onChange={(e) => setExcelHasta(e.target.value)} />
             <Button
               variant="secondary"
               icon={FileSpreadsheet}

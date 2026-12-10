@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Lock, Save } from 'lucide-react'
 import { Alert } from '../../../components/ui/Alert.jsx'
 import { Button } from '../../../components/ui/Button.jsx'
@@ -89,6 +89,7 @@ function PersonasParecidas({ items, retornoEmitir }) {
 export default function PersonaFormPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const retornoEmitir = searchParams.get('retorno') === 'emitir'
   const catalogos = useCatalogos()
@@ -150,7 +151,16 @@ export default function PersonaFormPage() {
         apellidos: formatoNombre(form.apellidos),
       }
       const { persona } = id ? await api.put(`/personas/${id}`, body) : await api.post('/personas', body)
-      navigate(retornoEmitir ? `/admin/certificados/nuevo?personaId=${persona.id}` : `/admin/personas/${persona.id}`, { replace: true })
+      const certificadoDraft = location.state?.certificadoDraft
+      navigate(
+        retornoEmitir ? `/admin/certificados/nuevo?personaId=${persona.id}` : `/admin/personas/${persona.id}`,
+        {
+          replace: true,
+          state: certificadoDraft
+            ? { certificadoDraft: { ...certificadoDraft, personaId: String(persona.id), persona } }
+            : undefined,
+        },
+      )
     } catch (err) {
       setError(err)
       setSaving(false)
@@ -161,7 +171,8 @@ export default function PersonaFormPage() {
     <>
       <PageHeader
         title={id ? 'Editar persona certificada' : 'Registrar persona certificada'}
-        backTo={retornoEmitir ? '/admin/certificados/nuevo' : id ? `/admin/personas/${id}` : '/admin/personas'}
+        backTo={retornoEmitir ? `/admin/certificados/nuevo${id ? `?personaId=${id}` : ''}` : id ? `/admin/personas/${id}` : '/admin/personas'}
+        backState={location.state?.certificadoDraft ? { certificadoDraft: location.state.certificadoDraft } : undefined}
       />
       <Card>
         <form onSubmit={submit} className="grid gap-5 md:grid-cols-2" noValidate>

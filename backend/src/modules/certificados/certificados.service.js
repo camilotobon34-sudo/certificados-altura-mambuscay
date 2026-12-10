@@ -10,6 +10,8 @@ import {
 } from '../../utils/constants.js';
 import { badRequest, conflict, notFound } from '../../utils/http-error.js';
 import { paginated } from '../../utils/pagination.js';
+import { grupoCursoExcel, GRUPOS_CURSO } from '../../utils/grupo-curso.js';
+import { agruparPorFechaExpedicion } from './exportacion-certificados.js';
 import { guardarDesdeCertificado, listarParaEmision } from '../empresas/empresas.service.js';
 
 const SELECT_LISTADO = `
@@ -58,11 +60,11 @@ const filtrosListado = (filtros) => {
     params.push(filtros.hasta);
   }
   if (filtros.excelDesde) {
-    where.push('c.creado_en >= ?');
+    where.push('c.fecha_expedicion >= ?');
     params.push(filtros.excelDesde);
   }
   if (filtros.excelHasta) {
-    where.push('c.creado_en < DATE_ADD(?, INTERVAL 1 DAY)');
+    where.push('c.fecha_expedicion <= ?');
     params.push(filtros.excelHasta);
   }
 
@@ -97,28 +99,30 @@ export const listar = async (filtros, pagination) => {
 };
 
 const COLUMNAS_EXCEL = [
-  { header: 'tipo_documento', key: 'tipoDocumento', width: 14 },
+  { header: 'tipo_documento', key: 'tipoDocumento', width: 18 },
   { header: 'documento', key: 'cc', width: 16 },
-  { header: 'primer nombre', key: 'primerNombre', width: 16 },
-  { header: 'segundo nombre', key: 'segundoNombre', width: 16 },
-  { header: 'primer apellido', key: 'primerApellido', width: 16 },
+  { header: 'priner nombre', key: 'primerNombre', width: 18 },
+  { header: 'segundo nombre', key: 'segundoNombre', width: 18 },
+  { header: 'primer apellido', key: 'primerApellido', width: 18 },
   { header: 'segundo apellido', key: 'segundoApellido', width: 18 },
-  { header: 'genero', key: 'genero', width: 10 },
-  { header: 'pais nacimiento', key: 'paisNacimiento', width: 16 },
-  { header: 'fecha nacimiento', key: 'fechaNacimiento', width: 16, numFmt: 'dd/mm/yyyy' },
-  { header: 'nivel educativo', key: 'nivelEducativo', width: 16 },
-  { header: 'area de trabajo', key: 'areaTrabajo', width: 16 },
-  { header: 'cargo actual', key: 'cargoActual', width: 16 },
-  { header: 'SECTOR', key: 'sector', width: 16 },
+  { header: 'genero', key: 'genero', width: 12 },
+  { header: 'pais nacimiento', key: 'paisNacimiento', width: 20 },
+  { header: 'fecha', key: 'fecha', width: 16, numFmt: 'dd/mm/yyyy' },
+  { header: 'nivel educativo', key: 'nivelEducativo', width: 20 },
+  { header: 'area de trabajo', key: 'areaTrabajo', width: 22 },
+  { header: 'cargo actual', key: 'cargoActual', width: 22 },
+  { header: 'SECTOR', key: 'sector', width: 18 },
   { header: 'EMPLEADOR', key: 'empresa', width: 36 },
   { header: 'ARL', key: 'arl', width: 14 },
+  { header: 'Fecha de nacimiento', key: 'fechaNacimiento', width: 18, numFmt: 'dd/mm/yyyy' },
+  { header: 'Clasificación', key: 'clasificacionCurso', width: 20 },
   { header: 'Curso', key: 'curso', width: 42 },
   { header: 'Número de certificado', key: 'numeroCertificado', width: 22 },
   { header: 'Estado', key: 'estado', width: 12 },
   { header: 'Fecha en que se registró', key: 'fechaRegistro', width: 18, numFmt: 'dd/mm/yyyy' },
+  { header: 'Hora en que se registró', key: 'horaRegistro', width: 16 },
   { header: 'Fecha de expedición', key: 'fechaExpedicion', width: 16, numFmt: 'dd/mm/yyyy' },
   { header: 'Fecha de vencimiento', key: 'fechaVencimiento', width: 16, numFmt: 'dd/mm/yyyy' },
-  { header: 'Hora en que se registró', key: 'horaRegistro', width: 16 },
 ];
 
 const COLORES_PESTANA = ['FF548235', 'FF0D7377', 'FF9B4F96', 'FFC45911', 'FF2E75B6'];
@@ -157,14 +161,16 @@ const filaExcel = (fila) => {
     primerApellido: apellidos.primero.toUpperCase(),
     segundoApellido: apellidos.segundo.toUpperCase(),
     genero: fila.genero === 'F' || fila.genero === 'M' ? fila.genero : '',
-    paisNacimiento: '',
+    paisNacimiento: fila.paisNacimiento || '',
+    fecha: aFechaExcel(fila.fechaExpedicion),
     fechaNacimiento: aFechaExcel(fila.fechaNacimiento),
-    nivelEducativo: '',
-    areaTrabajo: '',
-    cargoActual: '',
-    sector: '',
+    nivelEducativo: fila.nivelEducativo || '',
+    areaTrabajo: fila.areaTrabajo || '',
+    cargoActual: fila.cargoActual || '',
+    sector: fila.sector || '',
     empresa: (fila.empresa ?? '').toUpperCase(),
     arl: (fila.arl ?? '').toUpperCase(),
+    clasificacionCurso: GRUPOS_CURSO[grupoCursoExcel(fila)],
     curso: fila.curso,
     numeroCertificado: fila.numeroCertificado,
     estado: fila.estado,
@@ -181,7 +187,7 @@ const llenarHojaDia = (libro, nombre, color, filas) => {
     views: [{ state: 'frozen', ySplit: 1 }],
   });
   hoja.columns = COLUMNAS_EXCEL;
-  for (const col of ['fechaNacimiento', 'fechaRegistro', 'fechaExpedicion', 'fechaVencimiento']) {
+  for (const col of ['fecha', 'fechaNacimiento', 'fechaRegistro', 'fechaExpedicion', 'fechaVencimiento']) {
     hoja.getColumn(col).numFmt = 'dd/mm/yyyy';
   }
   const encabezado = hoja.getRow(1);
@@ -196,14 +202,149 @@ const llenarHojaDia = (libro, nombre, color, filas) => {
   };
 };
 
-// Una hoja por día (16-10-2026, 17-10-2026…), como el archivo de ejemplo del centro.
+const estiloEncabezadoReconteo = (fila) => {
+  fila.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  fila.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E79' } };
+  fila.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+  fila.height = 28;
+};
+
+const vacioConteo = () => ({ reentrenamiento: 0, autorizado: 0, coordinador: 0, otros: 0 });
+
+const sumarConteos = (filas) => {
+  const conteo = vacioConteo();
+  for (const fila of filas) conteo[grupoCursoExcel(fila)] += 1;
+  return conteo;
+};
+
+const escribirBloqueReconteo = (hoja, titulo, porClaveIso, filaInicio) => {
+  let fila = filaInicio;
+  hoja.mergeCells(fila, 1, fila, 6);
+  const tituloCelda = hoja.getCell(fila, 1);
+  tituloCelda.value = titulo;
+  tituloCelda.font = { bold: true, size: 12, color: { argb: 'FF1F4E79' } };
+  fila += 1;
+
+  const encabezados = ['Fecha', 'Reentrenamiento', 'Autorizado', 'Coordinador', 'Otros cursos', 'Total'];
+  const filaEnc = hoja.getRow(fila);
+  encabezados.forEach((texto, i) => {
+    filaEnc.getCell(i + 1).value = texto;
+  });
+  estiloEncabezadoReconteo(filaEnc);
+  fila += 1;
+
+  const claves = [...porClaveIso.keys()].sort((a, b) => String(b).localeCompare(String(a)));
+  const totales = vacioConteo();
+  totales.total = 0;
+  const primeraDatos = fila;
+  for (const iso of claves) {
+    const conteo = sumarConteos(porClaveIso.get(iso));
+    const total = conteo.reentrenamiento + conteo.autorizado + conteo.coordinador + conteo.otros;
+    hoja.getRow(fila).values = [
+      aFechaExcel(iso),
+      conteo.reentrenamiento,
+      conteo.autorizado,
+      conteo.coordinador,
+      conteo.otros,
+      total,
+    ];
+    hoja.getCell(fila, 1).numFmt = 'dd/mm/yyyy';
+    for (const k of Object.keys(conteo)) totales[k] += conteo[k];
+    totales.total += total;
+    fila += 1;
+  }
+
+  if (claves.length) {
+    const filaTotal = hoja.getRow(fila);
+    filaTotal.values = [
+      'TOTAL',
+      totales.reentrenamiento,
+      totales.autorizado,
+      totales.coordinador,
+      totales.otros,
+      totales.total,
+    ];
+    filaTotal.font = { bold: true };
+    fila += 1;
+  } else if (primeraDatos === fila) {
+    hoja.getRow(fila).values = ['Sin registros en el rango', 0, 0, 0, 0, 0];
+    fila += 1;
+  }
+
+  return fila + 1;
+};
+
+const llenarHojaReconteo = (libro, filas) => {
+  const hoja = libro.addWorksheet('Reconteo', {
+    properties: { tabColor: { argb: 'FF1F4E79' } },
+  });
+  hoja.getColumn(1).width = 16;
+  hoja.getColumn(2).width = 16;
+  hoja.getColumn(3).width = 14;
+  hoja.getColumn(4).width = 14;
+  hoja.getColumn(5).width = 14;
+  hoja.getColumn(6).width = 12;
+
+  escribirBloqueReconteo(
+    hoja,
+    'Reconteo por fecha real de expedición del certificado',
+    agruparPorFechaExpedicion(filas),
+    1,
+  );
+};
+
+export const generarExcelCertificados = (filas, filtros = {}) => {
+  const porDia = agruparPorFechaExpedicion(filas);
+
+  const libro = new ExcelJS.Workbook();
+  libro.creator = 'Certificados Altura Mambuscay';
+  libro.created = new Date();
+
+  llenarHojaReconteo(libro, filas);
+
+  Object.entries(GRUPOS_CURSO).forEach(([grupo, nombre], i) => {
+    llenarHojaDia(
+      libro,
+      nombre,
+      COLORES_PESTANA[(i + 1) % COLORES_PESTANA.length],
+      filas.filter((fila) => grupoCursoExcel(fila) === grupo),
+    );
+  });
+
+  const dias = [...porDia.keys()].sort((a, b) => String(b).localeCompare(String(a)));
+  if (!dias.length) {
+    llenarHojaDia(libro, isoAHoja(filtros.excelHasta || filtros.excelDesde || new Date().toISOString()), COLORES_PESTANA[0], []);
+  } else {
+    dias.forEach((iso, i) => {
+      const filasDelDia = [...porDia.get(iso)].sort(
+        (a, b) => Object.keys(GRUPOS_CURSO).indexOf(grupoCursoExcel(a))
+          - Object.keys(GRUPOS_CURSO).indexOf(grupoCursoExcel(b)),
+      );
+      llenarHojaDia(libro, isoAHoja(iso), COLORES_PESTANA[i % COLORES_PESTANA.length], filasDelDia);
+    });
+  }
+  libro.views = [{
+    x: 0,
+    y: 0,
+    width: 12000,
+    height: 8000,
+    firstSheet: 0,
+    activeTab: 1 + Object.keys(GRUPOS_CURSO).length,
+    visibility: 'visible',
+  }];
+
+  return libro.xlsx.writeBuffer();
+};
+
 export const exportarExcel = async (filtros) => {
   const { whereSql, params } = filtrosListado(filtros);
   const filas = await query(
     `SELECT td.codigo AS tipoDocumento, td.nombre AS tipoDocumentoNombre,
             p.numero_documento AS cc, p.nombres, p.apellidos, p.genero,
             p.fecha_nacimiento AS fechaNacimiento,
-            c.empresa, c.arl, cu.nombre AS curso, c.numero_certificado AS numeroCertificado,
+            c.empresa, c.arl, cu.nombre AS curso, nf.nombre AS nivel,
+            ta.nombre AS tipoActividad, ta.codigo AS tipoActividadCodigo,
+            c.numero_certificado AS numeroCertificado,
             ${estadoEfectivoSql('c')} AS estado,
             DATE(c.creado_en) AS fechaRegistro,
             DATE_FORMAT(c.creado_en, '%H:%i:%s') AS horaRegistro,
@@ -212,33 +353,14 @@ export const exportarExcel = async (filtros) => {
        JOIN personas_certificadas p ON p.id = c.persona_id
        JOIN tipos_documento td ON td.id = p.tipo_documento_id
        JOIN cursos cu ON cu.id = c.curso_id
+       LEFT JOIN niveles_formacion nf ON nf.id = cu.nivel_formacion_id
+       JOIN tipos_actividad ta ON ta.id = cu.tipo_actividad_id
        ${whereSql}
-       ORDER BY c.creado_en, c.id`,
+       ORDER BY c.fecha_expedicion DESC, c.id DESC`,
     params,
   );
 
-  const porDia = new Map();
-  for (const fila of filas) {
-    const iso = String(fila.fechaRegistro).slice(0, 10);
-    if (!porDia.has(iso)) porDia.set(iso, []);
-    porDia.get(iso).push(fila);
-  }
-
-  const libro = new ExcelJS.Workbook();
-  libro.creator = 'Certificados Altura Mambuscay';
-  libro.created = new Date();
-
-  const dias = [...porDia.keys()].sort();
-  if (!dias.length) {
-    llenarHojaDia(libro, isoAHoja(filtros.excelHasta || filtros.excelDesde || new Date().toISOString()), COLORES_PESTANA[0], []);
-  } else {
-    dias.forEach((iso, i) => {
-      llenarHojaDia(libro, isoAHoja(iso), COLORES_PESTANA[i % COLORES_PESTANA.length], porDia.get(iso));
-    });
-    libro.views = [{ x: 0, y: 0, width: 12000, height: 8000, firstSheet: 0, activeTab: dias.length - 1, visibility: 'visible' }];
-  }
-
-  return libro.xlsx.writeBuffer();
+  return generarExcelCertificados(filas, filtros);
 };
 
 const partesIso = (iso) => String(iso).slice(0, 10).split('-').map(Number);

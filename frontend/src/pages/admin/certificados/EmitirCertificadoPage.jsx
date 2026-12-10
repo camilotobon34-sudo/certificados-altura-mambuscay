@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { ArrowLeft, ArrowRight, CircleCheck, Eye, FilePlus2, Search, TriangleAlert, UserPlus } from 'lucide-react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { ArrowLeft, ArrowRight, CircleCheck, Eye, FilePen, FilePlus2, Search, TriangleAlert, UserPlus } from 'lucide-react'
 import { DatosPlantillaFields } from '../../../components/certificados/DatosPlantillaFields.jsx'
 import { InfoFijaCurso } from '../../../components/certificados/InfoFijaCurso.jsx'
 import { plantillaDeCurso } from '../../../lib/plantillas.js'
@@ -119,7 +119,7 @@ function AlertaDuplicado({ persona, certificado, onCancelar, onContinuar, onCerr
   )
 }
 
-function StepPersona({ persona, onSelect, vigentes }) {
+function StepPersona({ persona, onSelect, onEdit, onRegister, vigentes }) {
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
   const { data, loading, error } = useApi(
@@ -142,14 +142,19 @@ function StepPersona({ persona, onSelect, vigentes }) {
         <Button type="submit" icon={Search}>
           Buscar
         </Button>
-        <Button to="/admin/personas/nueva?retorno=emitir" variant="secondary" icon={UserPlus}>
+        <Button onClick={onRegister} variant="secondary" icon={UserPlus}>
           Registrar nueva
         </Button>
       </form>
 
       {persona && (
         <Alert tone="success" title="Persona seleccionada">
-          {fullName(persona)} · {persona.tipoDocumento} {persona.numeroDocumento}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{fullName(persona)} · {persona.tipoDocumento} {persona.numeroDocumento}</span>
+            <Button size="sm" variant="ghost" icon={FilePen} onClick={onEdit}>
+              Corregir datos
+            </Button>
+          </div>
         </Alert>
       )}
       <CertificadosVigentes vigentes={vigentes} />
@@ -378,18 +383,38 @@ function Resumen({ persona, curso, fechas, plantilla }) {
 // I-09: Emitir certificado (HU-09).
 export default function EmitirCertificadoPage() {
   const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   const preselectedId = searchParams.get('personaId')
-  const [step, setStep] = useState(0)
-  const [persona, setPersona] = useState(null)
-  const [curso, setCurso] = useState(null)
-  const [fechas, setFechas] = useState(FECHAS_INICIALES)
-  const [plantilla, setPlantilla] = useState(DATOS_PLANTILLA_VACIOS)
+  const draft = location.state?.certificadoDraft
+  const restoredDraft = draft && String(draft.personaId ?? '') === String(preselectedId ?? '') ? draft : null
+  const [step, setStep] = useState(() => Math.min(Math.max(Number(restoredDraft?.step) || 0, 0), REVISION))
+  const [persona, setPersona] = useState(restoredDraft?.persona ?? null)
+  const [curso, setCurso] = useState(restoredDraft?.curso ?? null)
+  const [fechas, setFechas] = useState(restoredDraft?.fechas ?? FECHAS_INICIALES)
+  const [plantilla, setPlantilla] = useState(restoredDraft?.plantilla ?? DATOS_PLANTILLA_VACIOS)
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [emitido, setEmitido] = useState(null)
-  const [confirmaDuplicado, setConfirmaDuplicado] = useState(false)
+  const [confirmaDuplicado, setConfirmaDuplicado] = useState(Boolean(restoredDraft?.confirmaDuplicado))
   const [alertaDuplicado, setAlertaDuplicado] = useState(false)
+  const draftState = {
+    certificadoDraft: {
+      personaId: persona ? String(persona.id) : null,
+      step,
+      persona,
+      curso,
+      fechas,
+      plantilla,
+      confirmaDuplicado,
+    },
+  }
+  const registrarPersona = () => navigate('/admin/personas/nueva?retorno=emitir', { state: draftState })
+  const editarPersona = () => {
+    if (!persona) return
+    navigate(`/admin/personas/${persona.id}/editar?retorno=emitir`, { state: draftState })
+  }
   const reset = () => {
     setAlertaDuplicado(false)
     setStep(0)
@@ -549,7 +574,15 @@ export default function EmitirCertificadoPage() {
   return (
     <>
       <PageHeader title="Emitir certificado" backTo="/admin/certificados" backLabel="Certificados" />
-      <Stepper steps={STEPS} current={step} />
+      <Stepper
+        steps={STEPS}
+        current={step}
+        onChange={(nextStep) => {
+          setErrors({})
+          setSubmitError('')
+          setStep(nextStep)
+        }}
+      />
       {alertaDuplicado && duplicado && (
         <AlertaDuplicado
           persona={persona}
@@ -560,7 +593,7 @@ export default function EmitirCertificadoPage() {
         />
       )}
       <Card title={STEPS[step]}>
-        {step === 0 && <StepPersona persona={persona} onSelect={selectPersona} vigentes={vigentes} />}
+        {step === 0 && <StepPersona persona={persona} onSelect={selectPersona} onEdit={editarPersona} onRegister={registrarPersona} vigentes={vigentes} />}
         {step === 1 && <StepCurso curso={curso} onSelect={selectCurso} vigentes={vigentes} />}
         {step === 2 && <StepFechas values={fechas} curso={curso} onChange={setFechas} errors={errors} />}
         {step === 3 && (
@@ -584,6 +617,7 @@ export default function EmitirCertificadoPage() {
               </Alert>
             )}
             <Resumen persona={persona} curso={curso} fechas={fechas} plantilla={plantilla} />
+            <p className="text-sm text-muted">Si necesita corregir algo, seleccione cualquiera de los pasos anteriores.</p>
             <p className="text-sm text-muted">
               Al emitir, el sistema generará el código único de consulta y el código QR. El titular consultará su certificado
               con su tipo y número de documento más este código.
